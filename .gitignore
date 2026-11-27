@@ -1,0 +1,5 @@
+/bin/
+/dist/
+*.log
+workspace.json
+.DS_Store

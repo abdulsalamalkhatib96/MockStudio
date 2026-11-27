@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+go test -race ./...
+go vet ./...
+node --check internal/studio/ui/app.js

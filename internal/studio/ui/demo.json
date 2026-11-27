@@ -1,0 +1,215 @@
+{
+  "id": "payments",
+  "name": "Payment Gateway Lab",
+  "workspace": "Examples",
+  "mode": "mock",
+  "upstream": "",
+  "rules": [
+    {
+      "id": "invalid",
+      "name": "Reject invalid amount",
+      "method": "POST",
+      "path": "/payments",
+      "response": {
+        "status": 422,
+        "body": "{\"error\":\"amount must be positive\"}",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "delay_ms": 0
+      },
+      "priority": 100,
+      "conditions": [
+        {
+          "source": "body",
+          "key": "amount",
+          "op": "lte",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "create",
+      "name": "Create payment",
+      "method": "POST",
+      "path": "/payments",
+      "response": {
+        "status": 201,
+        "body": "{{ lookup \"payments\" .Body.reference | json }}",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "delay_ms": 0
+      },
+      "priority": 10,
+      "scope": "{{ .Body.reference }}",
+      "required_state": "initial",
+      "next_state": "pending",
+      "idempotency": true,
+      "conditions": [
+        {
+          "source": "body",
+          "key": "reference",
+          "op": "exists",
+          "value": ""
+        },
+        {
+          "source": "body",
+          "key": "amount",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "actions": [
+        {
+          "collection": "payments",
+          "key": "{{ .Body.reference }}",
+          "operation": "put",
+          "value": "{\"id\":{{ .Body.reference | json }},\"amount\":{{ .Body.amount | json }},\"currency\":{{ .Body.currency | json }},\"status\":\"pending\"}"
+        }
+      ]
+    },
+    {
+      "id": "confirm",
+      "name": "Confirm payment",
+      "method": "POST",
+      "path": "/payments/:id/confirm",
+      "response": {
+        "status": 200,
+        "body": "{{ lookup \"payments\" .Params.id | json }}",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "delay_ms": 0
+      },
+      "scope": "{{ .Params.id }}",
+      "required_state": "pending",
+      "next_state": "completed",
+      "idempotency": true,
+      "actions": [
+        {
+          "collection": "payments",
+          "key": "{{ .Params.id }}",
+          "operation": "merge",
+          "value": "{\"status\":\"completed\"}"
+        }
+      ]
+    },
+    {
+      "id": "refund",
+      "name": "Refund payment",
+      "method": "POST",
+      "path": "/payments/:id/refund",
+      "response": {
+        "status": 200,
+        "body": "{{ lookup \"payments\" .Params.id | json }}",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "delay_ms": 0
+      },
+      "scope": "{{ .Params.id }}",
+      "required_state": "completed",
+      "next_state": "refunded",
+      "idempotency": true,
+      "actions": [
+        {
+          "collection": "payments",
+          "key": "{{ .Params.id }}",
+          "operation": "merge",
+          "value": "{\"status\":\"refunded\"}"
+        }
+      ]
+    },
+    {
+      "id": "get",
+      "name": "Get payment",
+      "method": "GET",
+      "path": "/payments/:id",
+      "response": {
+        "status": 404,
+        "body": "{\"error\":\"not found\"}",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "delay_ms": 0
+      },
+      "scope": "{{ .Params.id }}",
+      "priority": 10,
+      "required_state": "initial"
+    },
+    {
+      "id": "retry",
+      "name": "Retry sequence",
+      "method": "GET",
+      "path": "/unstable",
+      "response": {
+        "status": 200,
+        "body": "{\"ok\":true}",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "delay_ms": 0
+      },
+      "sequence": [
+        {
+          "status": 503,
+          "body": "{\"error\":\"temporarily unavailable\"}",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "delay_ms": 0
+        },
+        {
+          "status": 429,
+          "body": "{\"error\":\"rate limit\"}",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "delay_ms": 0
+        },
+        {
+          "status": 200,
+          "body": "{\"ok\":true}",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "delay_ms": 0
+        }
+      ]
+    },
+    {
+      "id": "get-existing",
+      "name": "Get existing payment",
+      "method": "GET",
+      "path": "/payments/:id",
+      "response": {
+        "status": 200,
+        "body": "{{ lookup \"payments\" .Params.id | json }}",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "delay_ms": 0
+      },
+      "scope": "{{ .Params.id }}"
+    },
+    {
+      "id": "invalid-transition",
+      "name": "Invalid state transition",
+      "method": "POST",
+      "path": "/payments/*",
+      "response": {
+        "status": 409,
+        "body": "{\"error\":\"invalid state transition\"}",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "delay_ms": 0
+      },
+      "priority": -10
+    }
+  ],
+  "variables": {
+    "currency": "AED"
+  }
+}
